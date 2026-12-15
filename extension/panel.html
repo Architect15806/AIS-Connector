@@ -38,12 +38,12 @@
 </form></dialog>
 <dialog id="awsDialog"><form id="awsForm">
 <h2>添加 AWS Profile</h2><p class="hint">追加到本机 AWS CLI 配置。无需输入密钥或 Token。</p>
-<label>Profile 名称<input name="name" required></label>
-<label>SSO Session 名称<input name="session" required></label>
-<label>SSO Start URL 或 Issuer URL<input name="url" type="url" required></label>
+<label>Profile 名称<input name="name" value="ec2-team" required></label>
+<label>SSO Session 名称<input name="session" value="ec2-team" required></label>
+<label>SSO Start URL 或 Issuer URL<input name="url" type="url" value="https://identitycenter.amazonaws.com/ssoins-821071e31001402e" required></label>
 <label>SSO 区域<input name="ssoRegion" value="ap-southeast-1" required></label>
-<label>AWS 账号 ID<input name="account" pattern="[0-9]{12}" required></label>
-<label>SSO 角色名<input name="role" required></label>
+<label>AWS 账号 ID<input name="account" value="245655494179" pattern="[0-9]{12}" required></label>
+<label>SSO 角色名<input name="role" placeholder="填写分配给你的角色名" required></label>
 <label>默认服务区域<input name="region" value="us-east-1" required></label>
 <aside hidden></aside><div class="row"><button type="button" class="quiet">取消</button><button>保存</button></div>
 </form></dialog>

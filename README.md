@@ -4,6 +4,8 @@ Chrome 侧边栏提供 AIS 和 AWS 两个工作区。升级后在 `chrome://exte
 
 ## AWS 工作区
 
+添加 Profile 时已预填团队 SSO 配置，请填写分配给自己的角色名。匹配团队账号和区域的 `ec2-team` 会默认使用团队跳板机、集群和 Pod，已有本地设置优先。Pod 重建后请查询并添加新名称。
+
 安装 AWS CLI v2 和 Session Manager 插件。首次打开 AWS 时，选择现有 SSO Profile，或点「+」追加到本机 AWS 配置文件（默认 `~/.aws/config`）。已有同名 Profile 不会被覆盖。点击「SSO 登录」后在浏览器授权，凭据由 AWS CLI 管理。
 
 Chrome 运行时每 5 分钟用 STS 核对当前 Profile 的账号和角色。可点击「检测状态」立即验证，或在 AWS 设置里修改间隔。验证通过表示当前凭据可用，跳板机和集群权限需单独确认。

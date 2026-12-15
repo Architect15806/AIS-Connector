@@ -12,7 +12,11 @@
   });
   let pods={};
   const podKey=()=> 'profile:'+select.value;
-  const podList=()=>pods[podKey()]||{names:[],selected:''};
+  const teamPod='payment-dumin-dm-gpu8-sleep10d-1214154659-node-0-0-gljvq';
+  const teamProfile=()=>current()?.name==='ec2-team'&&current().account==='245655494179'&&current().region==='us-east-1';
+  const teamTarget={target:'i-085b0f962f8628bad',cluster:'eks-ant-train',space:'ml-payment',container:'node'};
+  const podList=()=>pods[podKey()]||(teamProfile()&&Object.entries(teamTarget).every(([k,v])=>config()[k]===v)
+    ?{names:[teamPod],selected:teamPod}:{names:[],selected:''});
   const validPod=name=>name.length<=253&&name.split('.').every(part=>/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(part));
   function renderPods(){
     const {names,selected}=podList(),input=$('awsPod');
@@ -53,6 +57,7 @@
     $('openPod').title='在 '+terminalName+' 中连接所选 Pod';
   }
   const config=()=>({target:'',cluster:'',space:'',container:'node',
+    ...(teamProfile()?teamTarget:{}),
     ...defaults[select.value],...options['profile:'+select.value]});
   function report(text){$('awsStatus').textContent=text;}
   function showStatus(){
