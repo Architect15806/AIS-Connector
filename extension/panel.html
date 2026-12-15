@@ -1,8 +1,9 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AIS Connector</title><link rel="stylesheet" href="panel.css"></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connectar</title><link rel="stylesheet" href="panel.css"></head>
 <body>
-<header><img class="mark" src="assets/icon-128.png" alt="AIS Connector Logo"><div><h1>AIS Connector</h1><small>AIStudio · SSH 工作空间</small></div><div class="service-actions"><span id="bridge" class="badge">检测中</span><button id="installTutorial">安装教程</button></div></header>
-<main>
+<header><img class="mark" src="assets/icon-128.png" alt="Connectar Logo"><div><h1>Connectar</h1><small>AIStudio · SSH 工作空间</small></div><div class="service-actions"><span id="bridge" class="badge">检测中</span><button id="installTutorial">安装教程</button></div></header>
+<nav class="platforms" aria-label="平台"><button id="aisTab" aria-pressed="true">AIS</button><button id="awsTab" aria-pressed="false">AWS</button></nav>
+<main id="aisPanel">
 <section><h2 id="currentUser" class="current-user">当前用户：未登录</h2><div class="user-selector"><select id="users" aria-label="选择用户"></select><button id="addUser" class="quiet user-icon" aria-label="添加用户" title="添加用户">+</button><button id="deleteUser" class="quiet user-icon" aria-label="删除用户" title="删除用户"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg></button><button id="login">登录</button></div><p id="auth" class="hint"></p></section>
 <section><div class="heading connection-heading"><h2>我的连接</h2><div class="connection-heading-actions"><button id="initializeAll">全部初始化</button><button id="disconnectAll">全部断开</button><button id="refreshAll">全部刷新</button><button id="toggleAll" class="quiet" title="全部展开" aria-label="全部展开">▸</button><button id="addConnection" class="quiet" title="添加连接" aria-label="添加连接">+</button></div></div><div id="connections"></div></section>
 <aside id="message" role="status" aria-live="polite">正在连接本地服务…</aside>
@@ -11,4 +12,47 @@
 <dialog id="settingsDialog"><form id="settingsForm"><h2>连接检测设置</h2><label>检测间隔（分钟）<input id="checkInterval" type="number" min="0.1" max="1440" step="0.1" value="5" required></label><p class="hint">连接成功后在后台执行 SSH 检测。失败时尝试重连；重连失败则按此间隔继续重试。关闭侧边栏仍然生效。</p><p id="settingsError" class="hint" role="alert"></p><div class="row"><button id="cancelSettings" type="button" class="quiet">取消</button><button type="submit">保存</button></div></form></dialog>
 <dialog id="editor"><form id="editorForm"><h2 id="editorTitle"></h2><p id="userHelp" class="hint" hidden>用户名填写邮箱的 @ 前缀。例如 example.user@example.com 对应的用户名是 example.user，不要填写完整邮箱。</p><label id="field1Label">名称<input id="field1" required maxlength="120"></label><label id="field2Label" hidden>AIS Namespace<input id="field2" pattern="(workflow_[0-9]+|experiment_[0-9]+_[0-9]+)" title="支持 workflow_数字 或 experiment_数字_数字"></label><div id="namespaceHelp" hidden><p class="hint">在 Web IDE 中执行以下命令获取 namespace：</p><div class="ssh-line"><code>echo $AISTUDIO_NAMESPACE</code><button type="button" class="copy-button" id="copyNamespace" aria-label="复制 namespace 查询命令" title="复制命令">⧉</button></div></div><div class="row"><button type="button" id="cancelEditor" class="quiet">取消</button><button type="submit">保存</button></div></form></dialog>
 <dialog id="loginDialog"><form id="loginForm"><h2>登录认证</h2><p id="loginName"></p><label>六位 Alilang Token<input id="token" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" spellcheck="false" required></label><p class="hint">Token 仅用于本次认证，不会保存。</p><div class="row"><button type="button" id="cancelLogin" class="quiet">取消</button><button type="submit">认证</button></div></form></dialog>
-<link rel="stylesheet" href="ssh.css"><script src="panel.js"></script></body></html>
+<main id="awsPanel" hidden>
+<section>
+<div class="heading"><h2>AWS Profile</h2><button id="awsSettings" class="quiet">设置</button></div>
+<div class="user-selector"><select id="awsProfiles" aria-label="AWS Profile"></select><button id="awsAdd" class="quiet" title="添加 Profile" aria-label="添加 Profile">+</button></div>
+<p class="hint" id="awsIdentity"></p>
+<div class="row"><button id="awsLogin">SSO 登录</button><button id="awsCheck" class="countdown-button">检测状态<svg class="countdown-border" aria-hidden="true"><rect x="1.5" y="1.5" width="calc(100% - 3px)" height="calc(100% - 3px)" rx="10" pathLength="100"/></svg></button></div>
+<p id="awsStatus" role="status"></p><div class="hint" id="awsTime"></div>
+</section>
+<section><h2>连接命令</h2><p class="hint">先在本机运行第一条命令，再在跳板机执行后续命令。请核对任务归属与容器名。</p>
+<div class="row" id="awsTerminals" hidden>
+<button id="openBastion" disabled>跳板机</button>
+</div>
+<h2 class="pod-heading">Pod</h2>
+<div class="user-selector"><select id="awsPod" aria-label="Pod"></select><button id="addPod" class="quiet" title="添加 Pod" aria-label="添加 Pod">+</button><button id="openPod" hidden disabled>连接</button></div>
+<p class="hint" id="terminalInfo" role="status"></p>
+<div id="awsCommands"></div>
+<div id="awsExec"></div></section>
+</main>
+<dialog id="podDialog"><form id="podForm">
+<h2>添加 Pod</h2>
+<label>Pod 名称<input id="podName" required autofocus maxlength="253" autocomplete="off" placeholder="粘贴查询结果中的 Running Pod 名称"></label>
+<aside id="podError" hidden role="alert"></aside>
+<div class="row"><button type="button" class="quiet" id="cancelPod">取消</button><button>保存</button></div>
+</form></dialog>
+<dialog id="awsDialog"><form id="awsForm">
+<h2>添加 AWS Profile</h2><p class="hint">追加到本机 AWS CLI 配置。无需输入密钥或 Token。</p>
+<label>Profile 名称<input name="name" required></label>
+<label>SSO Session 名称<input name="session" required></label>
+<label>SSO Start URL 或 Issuer URL<input name="url" type="url" required></label>
+<label>SSO 区域<input name="ssoRegion" value="ap-southeast-1" required></label>
+<label>AWS 账号 ID<input name="account" pattern="[0-9]{12}" required></label>
+<label>SSO 角色名<input name="role" required></label>
+<label>默认服务区域<input name="region" value="us-east-1" required></label>
+<aside hidden></aside><div class="row"><button type="button" class="quiet">取消</button><button>保存</button></div>
+</form></dialog>
+<dialog id="awsOptions"><form id="awsConfig"><h2>AWS 设置</h2>
+<label>SSO 检测间隔（分钟）<input name="minutes" type="number" min="1" max="1440" required></label>
+<label>跳板机实例 ID<input name="target" pattern="i-([a-f0-9]{8}|[a-f0-9]{17})"></label>
+<label>EKS 集群名<input name="cluster" pattern="[A-Za-z0-9_][A-Za-z0-9_.\-]*"></label>
+<label>命名空间<input name="space" pattern="[a-z0-9][a-z0-9\-]*"></label>
+<label>容器名<input name="container" required pattern="[a-z0-9\-]+"></label>
+<aside hidden></aside><div class="row"><button type="button" class="quiet">取消</button><button>保存</button></div>
+</form></dialog>
+<link rel="stylesheet" href="ssh.css"><script src="panel.js"></script><script src="aws.js"></script></body></html>

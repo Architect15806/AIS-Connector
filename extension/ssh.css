@@ -1,6 +1,21 @@
 .ssh-line{display:flex;align-items:center;gap:6px;background:#eef3ef;border-radius:8px;margin-top:10px;padding-right:5px}.ssh-line code{flex:1;min-width:0;background:none}.copy-button{display:grid;place-items:center;flex-shrink:0;width:32px;height:32px;padding:5px;background:transparent;color:#52695a}.copy-button:hover{background:#dce8df}
 .ssh-line code{max-height:180px;overflow:auto}
 [hidden]{display:none!important}
+.platforms{display:flex;background:white;border-bottom:1px solid #dce5dd;padding:0 20px;gap:16px}
+.platforms button{flex:1;background:white;color:#718077;border-radius:0;border-bottom:3px solid transparent;font-size:14px;font-weight:600;letter-spacing:.6px}
+.platforms button[aria-pressed=true]{color:#245b46;border-bottom-color:#245b46}
+#awsPanel .row button{flex:1}
+#awsPanel #awsAdd,#awsPanel #addPod{display:grid;place-items:center;width:34px;padding:0;font-size:22px;line-height:1}
+.pod-heading{margin:16px 0 10px}
+#awsPanel p{overflow-wrap:anywhere;margin:14px 0 4px}
+#awsStatus{font-weight:600}
+#awsPanel .ssh-line{margin-top:4px}
+#awsPanel .copy-button{font-size:18px}
+#awsDialog,#awsOptions{max-height:90vh;overflow:auto}
+#awsDialog label,#awsOptions label{margin:10px 0}
+#awsDialog input,#awsOptions input{padding:8px;margin-top:3px}
+#awsPanel:not([hidden]) ~ dialog aside{color:#934f39;background:#fae9e3}
+body:has(#awsPanel:not([hidden])) #bridge{display:none}
 [class="mark"]{object-fit:contain;background:transparent}
 .user-selector{display:flex;align-items:center;gap:10px}.user-selector select{flex:1;min-width:0}.user-selector button{flex:none;font-size:23px;padding:3px 13px}.current-user{margin-top:16px;font-size:16px}.settings-button{margin-top:20px;width:100%}
 .service-actions{margin-left:auto;display:flex;align-items:flex-end;flex-direction:column;gap:6px;flex-shrink:0}.service-actions .badge{margin:0}.service-actions button{padding:6px 10px}.countdown-button{position:relative}.countdown-border{position:absolute;inset:-3px;width:calc(100% + 6px);height:calc(100% + 6px);overflow:visible;pointer-events:none}.countdown-border rect{fill:none;stroke:#91caa6;stroke-width:2.5;vector-effect:non-scaling-stroke}.countdown-button:disabled .countdown-border{opacity:.35}

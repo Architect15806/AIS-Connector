@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>居家 · AIS Connector</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="ssh.css"></head><body>
-<header><img class="mark" src="assets/icon-128.png" alt="AIS Connector"><div><h1>居家连接</h1><small>Windows · 临时引流到 VPN</small></div></header>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>居家 · Connectar</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="ssh.css"></head><body>
+<header><img class="mark" src="assets/icon-128.png" alt="Connectar"><div><h1>居家连接</h1><small>Windows · 临时引流到 VPN</small></div></header>
 <main><section><h2>这是什么？</h2><p>VPN 已连接但 SSH 不通时，worker 流量可能仍走普通网络。这里读取本机连接与路由，生成只针对所选 worker IP 的临时路由，不影响所有网站，也不会自动执行或申请管理员权限。</p><p>请先连接公司 VPN，再检测。网卡名称只能提供线索，请核对所选 VPN 网卡和网关；多个候选时需手动选择。端点可能来自旧错误或 ssctl 网络连接，不一定仍是当前 worker。</p><button id="detect">重新检测</button><p id="detectedAt" class="hint"></p></section>
 <aside id="message" role="status">正在读取网络信息…</aside>
 <section><label>连接 / worker 地址<select id="target"></select></label><p id="evidence" class="hint"></p><label>VPN 网卡 / 网关<select id="vpn"></select></label><p id="currentRoute" class="hint"></p><p class="hint">没有候选时不会猜测参数。请初始化连接并刷新状态以产生 worker 信息，再重试。某些 VPN 使用无网关隧道，此方案不适用。</p></section>

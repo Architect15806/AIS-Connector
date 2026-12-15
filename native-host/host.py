@@ -622,6 +622,17 @@ def dispatch(request):
 
 def dispatch_request(request):
     action = request.get('action')
+    if action in ('aws_profiles', 'aws_create', 'aws_check', 'aws_login', 'aws_terminal'):
+        spec = importlib.util.spec_from_file_location('aws_bridge', Path(__file__).with_name('aws_bridge.py'))
+        bridge = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(bridge)
+        if action == 'aws_login' and isinstance(request.get('_cancel'), threading.Event):
+            bridge.cancel_event = request['_cancel']
+        result = bridge.handle(request, export_lock)
+        defaults = ROOT / 'aws' / 'defaults.json'
+        if 'profiles' in result and defaults.exists():
+            result['defaults'] = json.loads(defaults.read_text(encoding='utf-8'))
+        return result
     ROOT.mkdir(parents=True, exist_ok=True)
     if action == 'gpu_watch':
         identifier = validate_id(request['id'])
@@ -748,12 +759,23 @@ def main():
         except (EOFError, ValueError):
             return
         try:
+            # Each SSO login has a dedicated port. A second frame or EOF cancels it.
+            if request.get('action') == 'aws_login':
+                cancel = request['_cancel'] = threading.Event()
+                def watch_port():
+                    try:
+                        os.read(sys.stdin.fileno(), 1)
+                    finally:
+                        cancel.set()
+                threading.Thread(target=watch_port, daemon=True).start()
             result = {'ok': True, **dispatch(request)}
         except Exception as exc:
             result = {'ok': False, 'error': clean(str(exc), request.get('token', ''))}
         payload = json.dumps(result, ensure_ascii=False).encode('utf-8')
         sys.stdout.buffer.write(struct.pack('<I', len(payload)) + payload)
         sys.stdout.buffer.flush()
+        if request.get('action') == 'aws_login':
+            return
 
 if __name__ == '__main__':
     if len(sys.argv) == 5 and sys.argv[1] == '--worker':

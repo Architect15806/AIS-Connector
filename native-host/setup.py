@@ -25,7 +25,7 @@ def install(extension_id):
         destination.mkdir(parents=True, exist_ok=True)
     else:
         raise RuntimeError('Only Windows and macOS are supported')
-    manifest = {'name':'com.ais.connector', 'description':'AIS Connector native host', 'path':str(launcher), 'type':'stdio', 'allowed_origins':[f'chrome-extension://{extension_id}/']}
+    manifest = {'name':'com.ais.connector', 'description':'Connectar native host', 'path':str(launcher), 'type':'stdio', 'allowed_origins':[f'chrome-extension://{extension_id}/']}
     (destination / 'com.ais.connector.json').write_text(json.dumps(manifest), encoding='utf-8')
     print('Native host files installed: ' + str(destination))
 

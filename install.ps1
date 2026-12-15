@@ -8,4 +8,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Failed to generate native host registration fi
 $registryPath = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.ais.connector'
 New-Item -Path $registryPath -Force | Out-Null
 Set-Item -Path $registryPath -Value $manifestPath
-Write-Host 'AIS Connector installed. Reopen the extension side panel.' -ForegroundColor Green
+Write-Host 'Connectar installed. Reopen the extension side panel.' -ForegroundColor Green

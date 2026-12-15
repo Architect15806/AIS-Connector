@@ -1,4 +1,20 @@
-# AIS Connector
+# Connectar
+
+Chrome 侧边栏提供 AIS 和 AWS 两个工作区。升级后在 `chrome://extensions/` 重新加载扩展，并确认新增的定时任务权限。原有 AIS 数据和本地宿主注册保持兼容。
+
+## AWS 工作区
+
+安装 AWS CLI v2 和 Session Manager 插件。首次打开 AWS 时，选择现有 SSO Profile，或点「+」追加到本机 AWS 配置文件（默认 `~/.aws/config`）。已有同名 Profile 不会被覆盖。点击「SSO 登录」后在浏览器授权，凭据由 AWS CLI 管理。
+
+Chrome 运行时每 5 分钟用 STS 核对当前 Profile 的账号和角色。可点击「检测状态」立即验证，或在 AWS 设置里修改间隔。验证通过表示当前凭据可用，跳板机和集群权限需单独确认。
+
+在 AWS 设置里填写跳板机实例 ID、集群、命名空间和容器，保存在此浏览器本地。跳板机和 EKS 使用 Profile 的默认区域。复制第一条命令在本机运行，第二条在已配置集群上下文的跳板机上运行。填入查到的 Pod 名称后复制第三条命令，在跳板机执行。
+
+点击 Pod 下拉框右侧的「+」，填写运行中的 Pod 名称并保存。每个 Profile 的 Pod 列表和上次选择保存在本机浏览器中。Windows 下点击「跳板机」或选好 Pod 后点击「连接」，会先更新 SSO 身份验证结果，通过后打开独立的 PowerShell 窗口。若没有使用 `AWS-StartInteractiveCommand` 的权限，可进入跳板机后手动执行页面提供的 kubectl 命令。定时检测不会打开窗口。
+
+macOS 也支持「跳板机」和 Pod「连接」。身份验证通过后会打开系统自带的 Terminal。首次使用时若出现自动化授权提示，请允许控制 Terminal。如果曾拒绝，可在「系统设置 → 隐私与安全性 → 自动化」检查授权。请确保在本机终端能运行 `aws --version` 和 `session-manager-plugin --version`。
+
+## AIS 工作区
 
 面向 Ant AIStudio 的 Chrome 侧栏扩展：管理用户认证、后台 SSH 隧道，并为 Agent 提供自动更新的连接命令。
 

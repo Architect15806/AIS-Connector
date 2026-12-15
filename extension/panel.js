@@ -128,6 +128,7 @@ function attachCountdown(button,id,state){
 function animateCountdown(){
   const now=Date.now()/1000;
   for(const button of document.querySelectorAll('.countdown-button')){
+    if(button.id==='awsCheck')continue;
     const id=button.dataset.connectionId,s=states[id]||{};let reset=countdownResets.get(id);
     if(button.dataset.gpuWatch){
       const remaining=s.gpu_next_check_at?Math.max(0,s.gpu_next_check_at-now):0;
@@ -329,7 +330,7 @@ $('loginForm').onsubmit=e=>{e.preventDefault();const token=$('token').value;cons
     setInterval(async()=>{const period=Object.values(states).some(s=>s.gpu_watching)?1000:3000;if(polling||Date.now()-lastPoll<period)return;polling=true;lastPoll=Date.now();try{await refresh();}finally{polling=false;}},1000);
   }catch(e){
     data={users:[],connections:[]};render();
-    document.querySelectorAll('main button, main select').forEach(el=>el.disabled=true);
+    document.querySelectorAll('#aisPanel button, #aisPanel select').forEach(el=>el.disabled=true);
     $('installTutorial').disabled=false;
     message('无法读取个人数据，未修改已有数据。请检查本地服务并重新打开侧栏：'+e.message,true);
   }
