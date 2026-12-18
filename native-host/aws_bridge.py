@@ -6,9 +6,14 @@ from pathlib import Path
 import re
 import shutil
 import shlex
+import secrets
+import webbrowser
+import tempfile
 import sys
 import subprocess
 import time
+import threading
+import queue
 from urllib.parse import urlsplit
 
 
@@ -99,15 +104,113 @@ def cli_path():
     return str(cli)
 
 
-def run(args, timeout):
+def direct_env():
+    env = {k:v for k,v in os.environ.items() if k.lower() not in
+           ('http_proxy','https_proxy','all_proxy','no_proxy')}
+    env.update(NO_PROXY='*', PYTHONUNBUFFERED='1')
+    return env
+
+
+def open_sso(url):
+    if sys.platform == 'darwin':
+        roots = [Path('/Applications'), Path.home() / 'Applications']
+        paths = [root / 'Google Chrome.app/Contents/MacOS/Google Chrome' for root in roots]
+        base = Path.home() / 'Library/Application Support'
+    else:
+        base = Path(os.environ['LOCALAPPDATA'])
+        paths = [Path(os.environ[key]) / 'Google/Chrome/Application/chrome.exe'
+                 for key in ('ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA') if key in os.environ]
+    chrome = next((path for path in paths if path.is_file()), None)
+    if not chrome:
+        raise ValueError('未找到 Google Chrome，请取消勾选忽略系统代理后重试。')
+    profile = base / 'AISConnector' / 'sso-browser'
+    profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+    subprocess.Popen([str(chrome), '--user-data-dir='+str(profile), '--no-proxy-server',
+                      '--no-first-run','--no-default-browser-check','--new-window',url],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     env=direct_env(), start_new_session=os.name != 'nt')
+
+
+def wait_auth(proc, command, deadline, direct=False):
+    lines = queue.Queue()
+    def read():
+        for line in proc.stdout:
+            lines.put(line.strip())
+        lines.put(None)
+    threading.Thread(target=read, daemon=True).start()
+    opened = False
+    device_url = None
+    signin_links = 0
+    while True:
+        if cancel_event and cancel_event.is_set():
+            raise ValueError('已取消登录')
+        if time.monotonic() >= deadline:
+            raise ValueError('授权超时，请检查直连网络或取消勾选后重试。')
+        try:
+            line = lines.get(timeout=.2)
+        except queue.Empty:
+            continue
+        if line is None:
+            return subprocess.CompletedProcess(command, proc.wait(timeout=max(.1,deadline-time.monotonic())))
+        if not opened and '--use-device-code' in command:
+            link = re.search(r'https://[a-z0-9-]+\.signin\.aws/[^\s]+',line)
+            if link:
+                signin_links += 1
+                if signin_links == 2:
+                    if direct:
+                        open_sso(link[0])
+                    elif not webbrowser.open(link[0]):
+                        raise ValueError('请检查系统默认浏览器。')
+                    opened = True
+                    continue
+            if re.fullmatch(r'https://[a-z0-9-]+\.signin\.aws/[^?\s]*',line):
+                device_url = line
+            elif device_url and re.fullmatch(r'[A-Z0-9]{4}-[A-Z0-9]{4}',line):
+                line = device_url + '?user_code=' + line
+        if not opened and '--use-device-code' in command and re.fullmatch(
+                r'https://[a-z0-9-]+\.signin\.aws/[^\s]*[?&]user_code=[A-Za-z0-9-]+',line):
+            if not webbrowser.open(line):
+                raise ValueError('无法打开默认浏览器，请检查系统浏览器设置。')
+            opened = True
+        if not opened and re.fullmatch(r'https://oidc\.[a-z0-9-]+\.(?:amazonaws\.com(?:\.cn)?|api\.aws)/authorize\?\S+',line):
+            open_sso(line)
+            opened = True
+
+
+def run(args, timeout, direct=False):
     cli = cli_path()
+    browser = (direct or '--use-device-code' in args) and args[:2] == ['sso','login']
     try:
         command = [str(cli), *args, '--no-cli-pager']
+        if browser:
+            command.append('--no-browser')
+        if args[:2] == ['ssm', 'start-session']:
+            # The session plugin can keep inherited pipe handles open after aws exits.
+            with tempfile.TemporaryFile() as output:
+                proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output,
+                                        stderr=subprocess.STDOUT, env=direct_env() if direct else None,
+                                        start_new_session=os.name != 'nt',
+                                        creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                try:
+                    proc.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    if os.name == 'nt':
+                        subprocess.run(['taskkill.exe','/PID',str(proc.pid),'/T','/F'],
+                                       capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+                    else:
+                        import signal
+                        os.killpg(proc.pid,signal.SIGKILL)
+                    proc.wait(timeout=3)
+                output.seek(0)
+                return subprocess.CompletedProcess(command,proc.returncode,output.read().decode('utf8','replace'))
         with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, encoding='utf-8', errors='replace',
+                              env=direct_env() if direct else None,
+                              stderr=subprocess.STDOUT if browser else subprocess.PIPE, encoding='utf-8', errors='replace',
                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as proc:
             deadline = time.monotonic() + timeout
             try:
+                if browser:
+                    return wait_auth(proc, command, deadline, direct)
                 while True:
                     if cancel_event and cancel_event.is_set():
                         raise ValueError('已取消登录')
@@ -126,10 +229,12 @@ def run(args, timeout):
     except FileNotFoundError:
         raise ValueError('未找到 AWS CLI v2，请安装后重启 Chrome。') from None
     except subprocess.TimeoutExpired:
+        if args[:2] == ['ssm', 'start-session']:
+            raise ValueError('Pod 目录验证超时，请检查跳板机连接。') from None
         raise ValueError('浏览器登录超时' if timeout > 30 else 'STS 检测超时，请检查网络。') from None
 
 
-def terminal_args(profile, request):
+def terminal_args(profile, request, marker=None):
     target = valid(request.get('target'), r'i-(?:[a-f0-9]{8}|[a-f0-9]{17})')
     kind = valid(request.get('kind'), r'bastion|pod')
     args = ['ssm', 'start-session', '--profile', profile['name'], '--region', profile['region'],
@@ -140,8 +245,19 @@ def terminal_args(profile, request):
         container = valid(request.get('container'), r'[a-z0-9][a-z0-9-]{0,62}')
         pod = valid(request.get('pod'), r'[a-z0-9][a-z0-9.-]{0,252}')
         context = f"arn:aws:eks:{profile['region']}:{profile['account']}:cluster/{cluster}"
-        cmd = f'kubectl --context {context} -n {space} exec -it {pod} -c {container} -- /bin/bash'
-        args.extend(['--document-name', 'AWS-StartInteractiveCommand', '--parameters', 'command=' + cmd])
+        home = request.get('home','/')
+        if not isinstance(home,str) or not re.fullmatch(r'/[\w./ @+~-]{0,1023}',home):
+            raise ValueError('请填写绝对目录路径，避免使用特殊符号。')
+        flags = '' if marker else '-it '
+        cmd = f'kubectl --context {context} -n {space} exec {flags}{pod} -c {container} -- /bin/bash'
+        escaped = home.replace(' ', '\\ ')
+        if marker:
+            script = f'if cd -- {escaped}; then echo {marker}_OK; else echo {marker}_BAD; fi'
+            cmd += ' -c ' + shlex.quote(script)
+        elif 'home' in request:
+            cmd += ' -c ' + shlex.quote('cd -- ' + escaped + ' && exec /bin/bash')
+        value = '"' + cmd + '"' if ' -c ' in cmd and '/bin/bash -c ' in cmd else cmd
+        args.extend(['--document-name', 'AWS-StartInteractiveCommand', '--parameters', 'command=' + value])
     return args
 
 
@@ -152,6 +268,34 @@ MAC_TERMINAL = '''on run argv
         activate
     end tell
 end run'''
+
+
+def powershell_command(args):
+    # Windows PowerShell strips embedded double quotes when invoking aws.exe.
+    # Use AWS shorthand single quotes, then quote each argument for PowerShell.
+    def quote(value):
+        if value.startswith('command="') and value.endswith('"'):
+            value = "command='" + value[9:-1].replace("'", "\\'") + "'"
+        return "'" + value.replace("'", "''") + "'"
+    return '& ' + ' '.join(quote(value) for value in [cli_path(), *args])
+
+
+def find_tabby(value=''):
+    if os.name != 'nt':
+        raise ValueError('Tabby 选项仅适用于 Windows。')
+    candidates = [Path(value.strip().strip('"'))]
+    if not value:
+        shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+        result = subprocess.run([str(shell), '-NoProfile', '-Command',
+            '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Process Tabby -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Path -First 1'],
+            capture_output=True, encoding='utf-8-sig', errors='replace', timeout=8,
+            creationflags=subprocess.CREATE_NO_WINDOW)
+        candidates = [Path(result.stdout.strip()), Path(os.environ['LOCALAPPDATA']) / 'Programs/Tabby/Tabby.exe',
+                      Path(os.environ['ProgramFiles']) / 'Tabby/Tabby.exe', Path(shutil.which('Tabby.exe') or '')]
+    for path in candidates:
+        if path.is_absolute() and not str(path).startswith('\\') and path.name.lower() == 'tabby.exe' and path.is_file():
+            return str(path)
+    raise ValueError('未找到 Tabby.exe，请打开 Tabby 后留空自动检测，或填写本地完整路径。')
 
 
 def open_terminal(profile, request):
@@ -174,7 +318,15 @@ def open_terminal(profile, request):
     if os.name != 'nt':
         raise ValueError('仅 Windows 和 macOS 支持一键连接。')
     shell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
-    script = '& ' + ' '.join("'" + value.replace("'", "''") + "'" for value in [cli_path(), *args])
+    script = powershell_command(args)
+    if request.get('terminal') == 'tabby':
+        exe = find_tabby(request.get('tabbyPath',''))
+        if request['kind'] == 'pod':
+            script = "$Host.UI.RawUI.WindowTitle = 'AWS Pod'; " + script
+        subprocess.Popen([exe, 'run', str(shell), '/NoLogo', '/NoProfile', '/NoExit', '/Command', script],
+                         cwd=Path.home(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True)
+        return {'started': True}
     subprocess.Popen([str(shell), '-NoLogo', '-NoProfile', '-NoExit', '-Command', script],
                      cwd=Path.home(), close_fds=True, creationflags=subprocess.CREATE_NEW_CONSOLE)
     return {'started': True}
@@ -182,6 +334,8 @@ def open_terminal(profile, request):
 
 def handle(request, lock):
     action = request['action']
+    if action == 'aws_tabby':
+        return {'path':find_tabby(request.get('tabbyPath',''))}
     if action == 'aws_create':
         with lock():
             create(request)
@@ -189,14 +343,26 @@ def handle(request, lock):
     if action in ('aws_profiles', 'aws_create'):
         return {'profiles': items}
     profile = next((p for p in items if p['name'] == request.get('name')), None)
-    if not profile or action not in ('aws_check', 'aws_login', 'aws_terminal'):
+    if not profile or action not in ('aws_check', 'aws_login', 'aws_terminal', 'aws_home'):
         raise ValueError('找不到对应的 SSO Profile。')
     if action == 'aws_terminal':
         return open_terminal(profile, request)
+    if action == 'aws_home':
+        marker = secrets.token_hex(12)
+        args = terminal_args(profile, dict(request, kind='pod'), marker)
+        response = run(args, 25, request.get('direct') is True)
+        lines = {line.strip() for line in response.stdout.splitlines()}
+        if marker+'_BAD' in lines:
+            return {'valid': False}
+        if marker+'_OK' in lines:
+            return {'valid': True}
+        raise ValueError('未收到 Pod 的目录验证结果，请检查 SSM 权限和 Pod 运行状态。')
     flags = ['--profile', profile['name']]
-    if action == 'aws_login' and run(['sso', 'login', *flags], 90).returncode:
+    direct = request.get('direct') is True
+    device = ['--use-device-code'] if request.get('device') is True else []
+    if action == 'aws_login' and run(['sso', 'login', *flags, *device], 270, direct).returncode:
         raise ValueError('SSO 登录未完成，请检查浏览器授权及 SSO 配置。')
-    response = run(['sts', 'get-caller-identity', *flags, '--output', 'json'], 18)
+    response = run(['sts', 'get-caller-identity', *flags, '--output', 'json'], 18, direct)
     if response.returncode:
         err = response.stderr.lower()
         if any(x in err for x in ('expired', 'token does not exist', 'sso login', 'invalid_grant')):

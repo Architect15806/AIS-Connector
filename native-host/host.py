@@ -622,7 +622,7 @@ def dispatch(request):
 
 def dispatch_request(request):
     action = request.get('action')
-    if action in ('aws_profiles', 'aws_create', 'aws_check', 'aws_login', 'aws_terminal'):
+    if action in ('aws_profiles', 'aws_create', 'aws_check', 'aws_login', 'aws_terminal', 'aws_home', 'aws_tabby'):
         spec = importlib.util.spec_from_file_location('aws_bridge', Path(__file__).with_name('aws_bridge.py'))
         bridge = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(bridge)

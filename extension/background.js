@@ -13,7 +13,7 @@ function nativeRequest(payload,job){
       resolve(job.cancelled?{ok:false,error:'已取消登录，可重新登录'}:reply);
       port.disconnect();
     }
-    let timer=setTimeout(()=>finish({ok:false,error:'请求超时，请重试'}),job.login?115000:25000);
+    let timer=setTimeout(()=>finish({ok:false,error:'请求超时，请重试'}),job.login?300000:25000);
     job.cancel=()=>{
       if(done||job.cancelled)return;
       job.cancelled=true;
@@ -31,15 +31,15 @@ async function scheduleCheck(){
   if(awsName)await chrome.alarms.create(alarmName,{periodInMinutes:awsMinutes});
   else await chrome.alarms.clear(alarmName);
 }
-async function verify(login=false,expectedName){
+async function verify(login=false,expectedName,device=false){
   if(checking)return {error:'正在验证身份，请稍后重试'};
   const job=checking={login};
   try{
-    const {awsName:name}=await local.get('awsName');
+    const {awsName:name,awsDirect=true}=await local.get(['awsName','awsDirect']);
     if(!name||expectedName&&name!==expectedName)return {error:'请重新选择 Profile'};
     const time=Date.now();
-    const request=nativeRequest({action:login?'aws_login':'aws_check',name},job);
-    await local.set({awsResult:{name,pending:true,login,time,deadline:time+(login?115000:25000),status:login?'请在浏览器中完成 SSO 登录…':'正在验证身份…'}});
+    const request=nativeRequest({action:login?'aws_login':'aws_check',name,direct:awsDirect,...(device?{device:true}:{})},job);
+    await local.set({awsResult:{name,pending:true,login,time,deadline:time+(login?300000:25000),status:login?'请在浏览器中完成 SSO 登录…':'正在验证身份…'}});
     let status,authenticated=false;
     try{
       const reply=await request;
@@ -61,6 +61,6 @@ chrome.runtime.onMessage.addListener((m,sender,respond)=>{
     respond({ok:true});return;
   }
   if(m.type!=='awsVerify')return;
-  verify(m.login===true,m.name).then(respond,e=>respond({error:e.message}));
+  verify(m.login===true,m.name,m.device===true).then(respond,e=>respond({error:e.message}));
   return true;
 });

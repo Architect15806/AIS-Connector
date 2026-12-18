@@ -5,9 +5,13 @@
   let launching=false;
   const info=$('terminalInfo');
   let terminalName='PowerShell';
+  let windows=false,terminalPrefs={terminal:'powershell',tabbyPath:''};
+  $('terminalChoice').onchange=()=>{$('tabbyFields').hidden=$('terminalChoice').value!=='tabby';};
   chrome.runtime.getPlatformInfo().then(({os})=>{
-    terminalName=os==='mac'?'Terminal':'PowerShell';
-    $('openPod').hidden=$('awsTerminals').hidden=!['win','mac'].includes(os);
+    windows=os==='win';
+    $('terminalSettings').hidden=!windows;
+    terminalName=os==='mac'?'Terminal':terminalPrefs.terminal==='tabby'?'Tabby':'PowerShell';
+    $('openPod').hidden=$('openBastion').hidden=!['win','mac'].includes(os);
     terminalButtons();
   });
   let pods={};
@@ -23,6 +27,7 @@
     input.replaceChildren(...(names.length?names.map(n=>new Option(n,n)):[new Option('请添加 Pod','')]));
     if(names.includes(selected))input.value=selected;
     input.disabled=!names.length;
+    input.title=input.value;
     $('addPod').disabled=!current();
   }
   async function savePods(names,selected){
@@ -66,10 +71,16 @@
     select.disabled=!!pending||!p;
     $('awsCheck').disabled=$('awsSettings').disabled=!p||!!pending;
     $('awsLogin').disabled=!p||!!(pending&&!r.login);
-    $('awsLogin').textContent=pending&&r.login?'取消登录':'SSO 登录';
+    $('awsDevice').disabled=!p||!!pending;
+    $('awsLogin').textContent=pending&&r.login?'取消登录':'SSO 连接';
+    $('awsDirect').disabled=!!pending||!loaded;
     $('awsAdd').disabled=!!pending;
     terminalButtons();
-    $('awsIdentity').textContent=p?[p.account,p.role,p.region].join(' · '):'点击 + 添加 SSO Profile';
+    $('awsIdentity').hidden=!p;
+    $('awsEmpty').hidden=!!p;
+    for(const [id,value] of [['awsAccount',p?.account],['awsRole',p?.role],['awsRegion',p?.region]]){
+      $(id).textContent=$(id).title=value||'';
+    }
     report(r?.pending&&!pending?'检测已中断，请重新检测':r?.status||'尚未检测');
     $('awsTime').textContent=r?'状态更新：'+beijingTime(r.time):'';
   }
@@ -99,10 +110,57 @@
     };
     line.append(code,copy);parent.append(title,line);
   }
-  let podReady=false;
+  let podReady=false,homes={},applying=false;
+  const home=$('podHome'),apply=$('applyHome');
+  const homeKey=()=>JSON.stringify([select.value,config().cluster,config().space,config().container,$('awsPod').value]);
+  const activeHome=()=>homes[homeKey()]||'/';
+  const safeHome=value=>/^\/[\p{L}\p{N}_./ @+~-]{0,1023}$/u.test(value);
+  function homeState(){
+    home.disabled=applying||!podReady||!validPod($('awsPod').value);
+    apply.disabled=home.disabled;
+    apply.textContent=applying?'验证中':home.readOnly?'编辑':'应用';
+  }
+  $('homePathForm').onsubmit=async event=>{
+    event.preventDefault();
+    if(apply.disabled||applying)return;
+    if(home.readOnly){
+      home.readOnly=false;homeState();home.focus();home.select();
+      info.textContent='';
+      return;
+    }
+    const key=homeKey(),path=home.value,name=select.value,pod=$('awsPod').value,settings=config();
+    applying=true;homeState();
+    info.textContent='正在验证 Pod 目录…';
+    let message='';
+    try{
+      let valid=false;
+      if(safeHome(path)){
+        const auth=await verify();
+        if(!auth.authenticated||auth.name!==name)throw Error('请先完成 SSO 登录。');
+        if(key!==homeKey())return;
+        const reply=await rpc({action:'aws_home',name,pod,...settings,home:path,direct:$('awsDirect').checked});
+        valid=reply.valid===true;
+      }
+      const next={...homes,[key]:valid?path:'/'};
+      await local.set({awsHomes:next});
+      homes=next;
+      message=valid?'Home 路径已应用。':'路径格式无效、目录不存在或无权进入，已恢复为 /。';
+    }catch(e){
+      homes={...homes,[key]:'/'};
+      message=e.message+' 已恢复为 /。';
+      try{await local.set({awsHomes:homes});}
+      catch{message+=' 未能保存，请检查浏览器存储。';}
+    }
+    finally{
+      applying=false;
+      if(homeKey()===key){commands();info.textContent=message;}
+      else homeState();
+    }
+  };
   function commands(){
     const list=$('awsCommands'),exec=$('awsExec'),p=current(),input=$('awsPod');
     list.replaceChildren();exec.replaceChildren();podReady=false;renderPods();
+    home.value=activeHome();home.readOnly=true;homeState();
     info.textContent='';terminalButtons();
     if(!p)return;
     const {target,cluster,space,container}=config();
@@ -114,11 +172,13 @@
       `aws ssm start-session --profile ${p.name} --region ${p.region} --target ${target}`);
     const k=`kubectl --context arn:aws:eks:${p.region}:${p.account}:cluster/${cluster} -n ${space}`;
     block(list,'02  查询 Pod · 跳板机',k+' get pods --field-selector=status.phase=Running -o wide');
-    podReady=true;terminalButtons();
-    if(validPod(input.value))block(exec,'03  进入 Pod · 跳板机',k+' exec -it '+input.value+' -c '+container+' -- /bin/bash');
+    podReady=true;terminalButtons();homeState();
+    const path=safeHome(activeHome())?activeHome():'/';
+    if(validPod(input.value))block(exec,'03  进入 Pod · 跳板机',k+' exec -it '+input.value+' -c '+container+
+      " -- /bin/bash -c 'cd -- "+path.replaceAll(' ','\\ ')+" && exec /bin/bash'");
   }
-  async function verify(login=false){
-    const response=await chrome.runtime.sendMessage({type:'awsVerify',login,name:select.value});
+  async function verify(login=false,device=false){
+    const response=await chrome.runtime.sendMessage({type:'awsVerify',login,device,name:select.value});
     if(response?.error)throw Error(response.error);
     return response;
   }
@@ -126,14 +186,18 @@
     if(launching||!current())return;
     const name=select.value,pod=$('awsPod').value.trim(),settings=config();
     launching=true;terminalButtons();
+    const started=Date.now();
+    const seconds=()=>((Date.now()-started)/1000).toFixed(1);
     info.textContent='正在核对 SSO 登录状态…';
     try{
       const reply=await verify();
       if(!reply?.authenticated)throw Error('身份验证未通过，请查看上方 SSO 状态。');
       if(reply.name!==name||select.value!==name||JSON.stringify(settings)!==JSON.stringify(config())||
         (kind==='pod'&&pod!==$('awsPod').value.trim()))throw Error('连接目标已变更，请重新点击。');
-      await rpc({action:'aws_terminal',kind,name,pod,...settings});
-      info.textContent='已启动 '+terminalName+'，请在终端查看连接结果。';
+      const verified=seconds();
+      info.textContent='SSO 验证通过（'+verified+' 秒），正在启动 '+terminalName+'…';
+      await rpc({action:'aws_terminal',kind,name,pod,...settings,home:activeHome(),...(windows?terminalPrefs:{})});
+      info.textContent=terminalName==='Tabby'?'SSO 验证 '+verified+' 秒，点击后 '+seconds()+' 秒已发出 Tabby 请求。请切到 Tabby 确认运行。':'已启动 '+terminalName+'，请在终端查看连接结果。';
     }catch(e){info.textContent=e.message;}
     finally{launching=false;terminalButtons();}
   }
@@ -148,7 +212,11 @@
   async function load(request={action:'aws_profiles'}){
     const reply=await rpc(request);
     profiles=reply.profiles;defaults=reply.defaults||{};
-    const saved=await local.get(['awsOptions','awsName','awsMinutes','awsResult','awsPods']);
+    const saved=await local.get(['awsOptions','awsName','awsMinutes','awsResult','awsPods','awsDirect','awsHomes','awsTerminal']);
+    if(saved.awsTerminal)terminalPrefs=saved.awsTerminal;
+    if(windows)terminalName=terminalPrefs.terminal==='tabby'?'Tabby':'PowerShell';
+    homes=saved.awsHomes||{};
+    $('awsDirect').checked=saved.awsDirect!==false;
     pods=saved.awsPods||{};
     options=saved.awsOptions||{};minutes=saved.awsMinutes||5;result=saved.awsResult;
     select.replaceChildren(...profiles.map(p=>new Option(p.name,p.name)));
@@ -169,13 +237,22 @@
   showStatus();commands();
   $('aisTab').onclick=()=>tab(false);$('awsTab').onclick=()=>tab(true);
   select.onchange=()=>choose().catch(e=>report(e.message));
+  $('awsDevice').onclick=()=>verify(true,true).catch(e=>report(e.message));
   $('awsLogin').onclick=()=>{
     const cancel=result?.pending&&result.login&&result.name===select.value&&Date.now()<result.deadline;
     (cancel?chrome.runtime.sendMessage({type:'awsCancel'}):verify(true)).catch(e=>report(e.message));
   };
   $('awsCheck').onclick=()=>verify().catch(e=>report(e.message));
+  $('awsDirect').onchange=async()=>{
+    const box=$('awsDirect');
+    try{await local.set({awsDirect:box.checked});}
+    catch(e){box.checked=!box.checked;report(e.message);}
+  };
   $('awsAdd').onclick=()=>$('awsDialog').showModal();
   $('awsSettings').onclick=()=>{
+    $('terminalChoice').value=terminalPrefs.terminal;
+    $('tabbyPath').value=terminalPrefs.tabbyPath;
+    $('terminalChoice').onchange();
     for(const [key,value] of Object.entries({...config(),minutes}))$('awsConfig').elements.namedItem(key).value=value;
     $('awsOptions').showModal();
   };
@@ -192,6 +269,14 @@
           await load({action:'aws_create',...fields});
           form.reset();
         }else{
+          if(windows){
+            const terminal=$('terminalChoice').value;
+            let tabbyPath=$('tabbyPath').value.trim();
+            if(terminal==='tabby')tabbyPath=(await rpc({action:'aws_tabby',tabbyPath})).path;
+            await local.set({awsTerminal:{terminal,tabbyPath}});
+            terminalPrefs={terminal,tabbyPath};
+            terminalName=terminal==='tabby'?'Tabby':'PowerShell';
+          }
           minutes=Number(fields.minutes);delete fields.minutes;
           options['profile:'+select.value]=fields;
           await local.set({awsOptions:options,awsMinutes:minutes});

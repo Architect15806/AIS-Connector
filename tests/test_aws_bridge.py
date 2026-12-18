@@ -12,6 +12,55 @@ import aws_bridge as aws
 
 
 class ProfileTests(unittest.TestCase):
+    @patch.object(aws,'open_sso')
+    def test_device_complete_link(self, browser):
+        url='https://ap-southeast-1.signin.aws/platform/device?redirect_uri=urn%3Aexample'
+        proc=Mock(stdout=[url,'Open '+url+'-complete'])
+        proc.wait.return_value=0
+        aws.wait_auth(proc,['--use-device-code'],aws.time.monotonic()+2,True)
+        browser.assert_called_once_with(url+'-complete')
+
+    @patch.object(aws.webbrowser,'open',return_value=True)
+    def test_device_authorization(self, browser):
+        url='https://ap-southeast-1.signin.aws/platform/d-123/device'
+        proc=Mock(stdout=[url,'TEST-CODE',url+'?user_code=TEST-CODE'])
+        proc.wait.return_value=0
+        aws.wait_auth(proc,['--use-device-code'],aws.time.monotonic()+2)
+        browser.assert_called_once_with(url+'?user_code=TEST-CODE')
+
+    @patch.object(aws.subprocess, 'Popen')
+    @patch.object(Path, 'is_file', return_value=True)
+    @patch.object(Path, 'mkdir')
+    @patch.dict(os.environ, {'LOCALAPPDATA':'local', 'ProgramFiles':'programs'})
+    def test_persistent_direct_browser(self, mkdir, is_file, popen):
+        for platform in ('win32', 'darwin'):
+            with patch.object(sys, 'platform', platform):
+                for attempt in (1, 2):
+                    aws.open_sso(f'https://example.org/{attempt}')
+                    args = popen.call_args.args[0]
+                    self.assertNotIn('--incognito', args)
+                    self.assertIn('--no-proxy-server', args)
+                    base = Path('local') if platform == 'win32' else Path.home() / 'Library/Application Support'
+                    self.assertIn('--user-data-dir=' + str(base / 'AISConnector/sso-browser'), args)
+
+    @patch.object(aws, 'open_sso')
+    @patch.object(aws.subprocess, 'Popen')
+    @patch.dict(os.environ, {'HTTPS_PROXY':'http://localhost:1234'})
+    def test_direct(self, popen, open_sso):
+        proc = popen.return_value.__enter__.return_value
+        url = 'https://oidc.ap-southeast-1.amazonaws.com/authorize?state=example'
+        proc.stdout = ['https://invalid.example/authorize?x', url, url]
+        proc.wait.return_value = 0
+        self.assertEqual(aws.run(['sso','login'], 5, True).returncode, 0)
+        open_sso.assert_called_once_with(url)
+        self.assertIn('--no-browser',popen.call_args.args[0])
+        self.assertNotIn('HTTPS_PROXY',popen.call_args.kwargs['env'])
+        self.assertEqual(os.environ['HTTPS_PROXY'],'http://localhost:1234')
+        proc.communicate.return_value = ('','')
+        aws.run(['sso','login'],5,False)
+        self.assertNotIn('--no-browser',popen.call_args.args[0])
+        self.assertIsNone(popen.call_args.kwargs['env'])
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -45,6 +94,15 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 aws.create(dict(self.request, **fields))
         self.assertEqual(before, self.path.read_bytes())
+
+    def test_powershell_home_quotes(self):
+        profile = aws.profiles(aws.config())[0]
+        args = aws.terminal_args(profile,dict(kind='pod',target='i-12345678',pod='worker-1',
+            cluster='train',space='team',container='node',home='/mnt/fsx-payment/home/fuhui'))
+        script = aws.powershell_command(args)
+        self.assertNotIn('"',script)
+        self.assertIn("command=''kubectl --context",script)
+        self.assertIn(r"/bin/bash -c \''cd -- /mnt/fsx-payment/home/fuhui && exec /bin/bash\''",script)
 
     def test_terminal_commands(self):
         profile = aws.profiles(aws.config())[0]
@@ -88,6 +146,35 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(argv[0].endswith('powershell.exe'))
         self.assertEqual(argv[1:5], ['-NoLogo','-NoProfile','-NoExit','-Command'])
         self.assertEqual(popen.call_args.kwargs['creationflags'],aws.subprocess.CREATE_NEW_CONSOLE)
+        with patch.object(aws,'find_tabby',return_value='Tabby.exe'):
+            aws.open_terminal(profile,dict(kind='bastion',target='i-12345678',terminal='tabby'))
+        tabby=popen.call_args.args[0]
+        self.assertEqual(tabby[:3],['Tabby.exe','run',argv[0]])
+        self.assertEqual(tabby[-1],argv[-1])
+        with patch.object(aws,'find_tabby',return_value='Tabby.exe'):
+            aws.open_terminal(profile,dict(kind='pod',target='i-12345678',terminal='tabby',
+                                          cluster='train',space='team',container='node',pod='worker-1'))
+        command = popen.call_args.args[0][-1]
+        self.assertTrue(command.startswith("$Host.UI.RawUI.WindowTitle = 'AWS Pod'; "))
+        self.assertIn('kubectl --context',command)
+
+    @patch.object(aws.secrets, 'token_hex', return_value='probe')
+    @patch.object(aws, 'run')
+    def test_pod_home(self, run, token):
+        req = dict(action='aws_home',name='team',target='i-12345678',pod='worker-1',
+                   cluster='train',space='team',container='node',home='/data folder')
+        for marker, expected in [('probe_OK',True),('probe_BAD',False)]:
+            run.return_value = Mock(stdout=marker)
+            self.assertEqual(aws.handle(req,nullcontext)['valid'],expected)
+        command=run.call_args.args[0][-1]
+        self.assertIn('exec worker-1',command)
+        self.assertIn(r'/data\ folder',command)
+        run.return_value = Mock(stdout='unreachable')
+        with self.assertRaises(ValueError):
+            aws.handle(req,nullcontext)
+        for path in ['relative','/tmp;whoami','/$(id)']:
+            with self.assertRaises(ValueError):
+                aws.handle(dict(req,home=path),nullcontext)
 
     @patch.object(aws, 'run')
     def test_status(self, run):

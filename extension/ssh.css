@@ -6,9 +6,38 @@
 .platforms button[aria-pressed=true]{color:#245b46;border-bottom-color:#245b46}
 #awsPanel .row button{flex:1}
 #awsPanel #awsAdd,#awsPanel #addPod{display:grid;place-items:center;width:34px;padding:0;font-size:22px;line-height:1}
-.pod-heading{margin:16px 0 10px}
+.pod-heading{margin:0 0 10px}
+#terminalInfo:empty{display:none}
+.common-commands{margin-top:16px;border-top:1px solid #e1e9e3;padding-top:12px;color:inherit}
+.common-commands summary{font-size:14px;font-weight:600;color:#245b46;cursor:pointer}
+#homePathForm{margin-top:10px}
+#podSelector label,#homePathForm label{margin:0;white-space:nowrap;flex:0 0 6em}
+@media(max-width:390px){
+  #podSelector,#homePathForm{gap:4px}
+  #podSelector button,#homePathForm button{padding-inline:7px}
+  #awsPanel #addPod{width:28px}
+}
+#podHome{margin:0;min-width:0;flex:1;height:32px;padding:4px 8px;font-size:12px}
+#podHome:read-only{background:#eef1ef;color:#68756d;cursor:default}
+#applyHome:disabled{background:#edf2ee;color:#8b9c91;opacity:1;cursor:default;filter:none}
 #awsPanel p{overflow-wrap:anywhere;margin:14px 0 4px}
-#awsStatus{font-weight:600}
+#awsStatus{font-weight:600;font-size:13px;line-height:1.5}
+.aws-summary{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(108px,1fr);gap:16px;align-items:center;margin:17px 0}
+#awsIdentity{display:grid;gap:9px;margin:0;min-width:0;line-height:1.35}
+#awsIdentity>div{min-width:0}
+#awsIdentity dt{font-size:11px;color:#63776d;letter-spacing:.04em}
+#awsIdentity dd{margin:2px 0 0;color:#203c31;font-size:12px;font-weight:550;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;user-select:all}
+.aws-controls{display:grid;gap:12px}
+.aws-controls button{font-weight:600}
+.aws-controls label{display:flex;align-items:center;justify-content:center;gap:5px;margin:0;cursor:pointer}
+.aws-controls input{width:14px;height:14px;margin:0;accent-color:#245b46}
+.aws-state{background:#edf4ef;border:1px solid #d8e6dc;border-radius:12px;padding:11px 14px;overflow-wrap:anywhere}
+#awsTime{color:#597064;font-size:11px;margin-top:3px;font-variant-numeric:tabular-nums}
+@media(max-width:320px){
+  .aws-summary{grid-template-columns:1fr;gap:14px}
+  .aws-controls{grid-template-columns:1fr 1fr}
+  .aws-controls label{grid-column:1/-1;grid-row:2}
+}
 #awsPanel .ssh-line{margin-top:4px}
 #awsPanel .copy-button{font-size:18px}
 #awsDialog,#awsOptions{max-height:90vh;overflow:auto}
@@ -18,7 +47,7 @@
 body:has(#awsPanel:not([hidden])) #bridge{display:none}
 [class="mark"]{object-fit:contain;background:transparent}
 .user-selector{display:flex;align-items:center;gap:10px}.user-selector select{flex:1;min-width:0}.user-selector button{flex:none;font-size:23px;padding:3px 13px}.current-user{margin-top:16px;font-size:16px}.settings-button{margin-top:20px;width:100%}
-.service-actions{margin-left:auto;display:flex;align-items:flex-end;flex-direction:column;gap:6px;flex-shrink:0}.service-actions .badge{margin:0}.service-actions button{padding:6px 10px}.countdown-button{position:relative}.countdown-border{position:absolute;inset:-3px;width:calc(100% + 6px);height:calc(100% + 6px);overflow:visible;pointer-events:none}.countdown-border rect{fill:none;stroke:#91caa6;stroke-width:2.5;vector-effect:non-scaling-stroke}.countdown-button:disabled .countdown-border{opacity:.35}
+.service-actions{margin-left:auto;display:flex;align-items:flex-end;flex-direction:column;gap:6px;flex-shrink:0}.service-actions .badge{margin:0}#installTutorial{padding:6px 10px;flex:none}.countdown-button{position:relative}.countdown-border{position:absolute;inset:-3px;width:calc(100% + 6px);height:calc(100% + 6px);overflow:visible;pointer-events:none}.countdown-border rect{fill:none;stroke:#91caa6;stroke-width:2.5;vector-effect:non-scaling-stroke}.countdown-button:disabled .countdown-border{opacity:.35}
 .connection-name-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}.connection-name-row h3{margin:0;min-width:0;overflow-wrap:anywhere}.connection-name-row button{flex-shrink:0;padding:5px 9px;white-space:nowrap}
 
 .connection-heading-actions{display:flex;align-items:center;gap:6px}
@@ -45,7 +74,7 @@ body:has(#awsPanel:not([hidden])) #bridge{display:none}
 .gpu-watch .countdown-border rect{stroke:#ed999d}
 @media(prefers-reduced-motion:reduce){.gpu-reveal,.gpu-summary:before{transition:none}}
 .gpu-card{padding:5px 0;border-top:1px solid #dce5dd;font-size:12px;white-space:pre-wrap;font-variant-numeric:tabular-nums}
-.current-user{margin:0 0 12px}
+.ais-user-heading{margin-bottom:12px}.ais-user-heading .current-user{margin:0;min-width:0;overflow-wrap:anywhere}
 .user-selector{gap:6px;flex-wrap:nowrap}
 .user-selector select{flex:1 1 0;width:0;min-width:0;height:40px;padding:7px 8px}
 .user-selector button{flex:0 0 auto;height:40px;padding:7px 12px;font-size:12px;white-space:nowrap}
